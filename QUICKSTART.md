@@ -62,7 +62,8 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
 
 ### 2.3 GitHub: the VM holds no write credential; the host makes the commit
 (We started with a fork-scoped write token in the VM and a broker that vetted its pushes. A friend
-pointed out that the commit can be built on the trusted side instead, so the token could go.)
+pointed out that the commit can be built on the trusted side instead, so the token could go. We
+revoke the old token after the first live submission through the outbox.)
 - In the VM, the push helper runs only after `tools/pnp.sh check` passes. It drops that exact file,
   plus one line (its sha256 and the lease id), into an **outbox** directory, then waits for the
   host's answer before releasing the lease.
