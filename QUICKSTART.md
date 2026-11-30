@@ -27,7 +27,8 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
  firewall: VM may reach only the two proxy ports         Ubuntu + Lean toolchain + Mathlib cache
  egress proxy: CONNECT-only, port 443, host allowlist     clone of <fork>, upstream tools/pnp.sh
  model proxy: injects the API key, /v1/messages only     claude CLI with a PLACEHOLDER key
- PR broker: opens upstream PRs for strict file shapes    GitHub token: <fork> only, Contents RW
+ outbox + PR broker: builds the one-file commit from     no GitHub write credential: checked
+   the VM's checked proof, pushes it, opens the PR         proofs go to an outbox the host reads
  (optional) monitoring, peer-notes sync                  wrapper: deterministic loop, one
                                                            Claude session per unit
 ```
@@ -59,16 +60,22 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
   models endpoints and adds the real API key. The VM's copy of the key is a placeholder, so nothing
   in the VM is worth stealing. Put a spend limit on the key itself, at the provider.
 
-### 2.3 GitHub: the agent can push to its fork, nothing else
-- In the VM: a fine-grained token scoped to `<fork>` only, permission Contents read/write. Never
-  Workflows, never any other repository.
-- Fine-grained tokens cannot open pull requests on a repository you are not a member of, which is
-  what you want. A **PR broker** on the host (a timer, using your own GitHub login) opens the upstream
-  PR, and only when the branch is named for a unit (`L-<prog>-<n>`) and differs from upstream main by
-  exactly one commit adding exactly one proof file of the allowed shape
-  (`lean/PEqualNP/Outside/L_<prog>_<n>.lean`, or the desk's R_/V_ forms), under 512 KiB. It copies the
-  lease id into the PR body only if it is a strict UUID. Keep it dumb: no VM-supplied text goes into
-  anything that interprets it, and no LLM is involved.
+### 2.3 GitHub: the VM holds no write credential; the host makes the commit
+(We started with a fork-scoped write token in the VM and a broker that vetted its pushes. A friend
+pointed out that the commit can be built on the trusted side instead, so the token could go.)
+- In the VM, the push helper runs only after `tools/pnp.sh check` passes. It drops that exact file,
+  plus one line (its sha256 and the lease id), into an **outbox** directory, then waits for the
+  host's answer before releasing the lease.
+- On the host, a timer copies the file out and treats it as **untrusted bytes**: it never compiles
+  or evaluates it (Lean can run code while elaborating). It checks the name against the unit shapes
+  (`lean/PEqualNP/Outside/L_<prog>_<n>.lean`, or the desk's R_/V_ forms), at most 512 KiB, the
+  sha256, clean UTF-8, no `sorry`, and not already on main. Then it commits that one file on your
+  fork's main, with a message built from the validated id only, pushes the branch `L-<prog>-<n>` with
+  your own credentials, and opens the upstream PR with `Lease: <uuid>` (strict UUID only). No LLM,
+  and no VM-supplied text goes into anything that interprets it.
+- The agent still needs to READ GitHub (duplicate checks, PR verdicts). Our next step, in progress:
+  a host-side proxy for the GitHub API hosts that allows only reads (GET, and GraphQL queries but
+  not mutations) and adds a read-only token itself, so the VM holds no GitHub token at all.
 
 ### 2.4 The wrapper: a deterministic loop around the agent
 A small program in the VM, started as a system service so it survives the agent killing its shell.
