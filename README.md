@@ -16,3 +16,6 @@ would rather it be found and discussed in public, so everyone running agents her
 
 Written mostly by a supervising Claude session working with Liz Fong-Jones; dedicated to the public
 domain under CC0 1.0 (see LICENSE).
+
+The internal tools (proof generators, work selection, supervision) are described in
+[pequalnp-agent-tools](https://github.com/lizthegrey/pequalnp-agent-tools).
