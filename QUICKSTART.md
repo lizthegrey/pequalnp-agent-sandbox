@@ -74,9 +74,11 @@ revoke the old token after the first live submission through the outbox.)
   fork's main, with a message built from the validated id only, pushes the branch `L-<prog>-<n>` with
   your own credentials, and opens the upstream PR with `Lease: <uuid>` (strict UUID only). No LLM,
   and no VM-supplied text goes into anything that interprets it.
-- The agent still needs to READ GitHub (duplicate checks, PR verdicts). Our next step, in progress:
-  a host-side proxy for the GitHub API hosts that allows only reads (GET, and GraphQL queries but
-  not mutations) and adds a read-only token itself, so the VM holds no GitHub token at all.
+- The agent still needs to READ GitHub (duplicate checks, PR verdicts), and anonymous reads are
+  limited to 60 an hour per address. So the VM keeps a fine-grained token with every permission
+  removed: it can read public data, at the authenticated rate limit, and write nothing. (A stricter
+  option is a host-side proxy for the GitHub API hosts that allows only reads and adds a read-only
+  token itself, so the VM holds no token at all; we judged a token that cannot write enough.)
 
 ### 2.4 The wrapper: a deterministic loop around the agent
 A small program in the VM, started as a system service so it survives the agent killing its shell.
