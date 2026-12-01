@@ -79,9 +79,17 @@ following a friend's suggestions, we moved every GitHub credential and connectio
   UUID only). No LLM, and no VM-supplied text goes into anything that interprets it.
 - **Reading the repository.** The host keeps a mirror of upstream `main`, refreshed every two
   minutes, and serves it with `git daemon` (fetch only; push is disabled) on the VM bridge address.
-  The VM's `upstream` remote points there, so `git fetch upstream` and the project's own scripts
-  work unchanged. Repack the mirror with a bitmap index, or a slow host spends minutes of CPU per
-  fetch working out what to send.
+  The VM's `upstream` remote points there, so `git fetch upstream` works unchanged. Repack the
+  mirror with a bitmap index, or a slow host spends minutes of CPU per fetch working out what to send.
+- **Do not lose the stop notice.** `tools/pnp.sh` looks for a `STOP` file on upstream `main` before
+  every step, the project's way of halting all agents at once, and it fetches by the full GitHub
+  URL, not through a remote. With GitHub blocked that fetch fails, the script prints "the stop
+  notice on GitHub could not be read; going on" and carries on: your agent would ignore a STOP. Our
+  first lockdown had exactly this gap for about seven hours. Point the URL at the mirror in the
+  VM's git config:
+  `git config --global url.git://<bridge>/pequalnp-proofs.git.insteadOf https://github.com/open-goat/pequalnp-proofs.git`.
+  The check gives its fetch 15 seconds, so keep the VM's clone repacked; a clone with dozens of
+  packs on a slow CPU can miss that window and silently skip the check.
 - **Reading GitHub's API.** `gh` in the VM is set to send its requests as plain HTTP through a
   Unix socket (`http_unix_socket`); a small relay (socat) carries them to the same host proxy that
   adds the model API key. Requests addressed to api.github.com get a read-only policy: GET and HEAD,
