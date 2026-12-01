@@ -27,8 +27,10 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
  firewall: VM may reach only the two proxy ports         Ubuntu + Lean toolchain + Mathlib cache
  egress proxy: CONNECT-only, port 443, host allowlist     clone of <fork>, upstream tools/pnp.sh
  model proxy: injects the API key, /v1/messages only     claude CLI with a PLACEHOLDER key
- outbox + PR broker: builds the one-file commit from     no GitHub write credential: checked
-   the VM's checked proof, pushes it, opens the PR         proofs go to an outbox the host reads
+ GitHub API proxy: reads only, adds a read-only token  no GitHub token at all; gh talks to the
+ git mirror of upstream (read-only git daemon)           host proxy through a local socket relay
+ outbox: builds the one-file commit from the VM's        checked proofs go to an outbox the host
+   checked proof, pushes it, opens the PR                  reads; nothing is pushed from the VM
  (optional) monitoring, peer-notes sync                  wrapper: deterministic loop, one
                                                            Claude session per unit
 ```
@@ -43,43 +45,55 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
   archive only.
 
 ### 2.2 Egress: deny by default
-- Host firewall rule: drop everything from the VM's network, DNS included, except DHCP and the two
-  proxy ports. Name resolution then happens in the proxy, on the host.
+- Host firewall rule: drop everything from the VM's network, DNS included, except DHCP, the two
+  proxy ports and the read-only git mirror's port. Name resolution then happens in the proxy, on the
+  host.
 - Egress proxy: HTTPS `CONNECT` only, port 443 only, exact host names (or a leading-dot suffix) from
   an allowlist file re-read per request, and a log line for every denial. Ours allows:
   ```
   .pequalnp.com
-  github.com  api.github.com  codeload.github.com  raw.githubusercontent.com
-  objects.githubusercontent.com  release-assets.githubusercontent.com
   release.lean-lang.org  releases.lean-lang.org  reservoir.lean-lang.org  cache.mathlib.org
   archive.ubuntu.com  security.ubuntu.com  ports.ubuntu.com  api.snapcraft.io  .snapcraftcontent.com
   ```
   Add hosts one at a time, as a human decision, when a denial shows a real need. Deliberately not
-  allowed: paste sites, gist, general web, package indexes like PyPI.
+  allowed: paste sites, gist, general web, package indexes like PyPI, and (since 30 Nov) every GitHub
+  host: see 2.3. Read your proxy's logs before cutting: in three days ours had used only github.com
+  (git fetch) and api.github.com (gh), never raw, codeload or the release-asset hosts. One cost: when
+  the project bumps its Mathlib version, Lake needs github.com and the Mathlib cache once, so that
+  becomes a short, approved exception.
 - Model access: a small reverse proxy on the host that forwards only the model API's messages and
   models endpoints and adds the real API key. The VM's copy of the key is a placeholder, so nothing
   in the VM is worth stealing. Put a spend limit on the key itself, at the provider.
 
-### 2.3 GitHub: the VM holds no write credential; the host makes the commit
-(We started with a fork-scoped write token in the VM and a broker that vetted its pushes. A friend
-pointed out that the commit can be built on the trusted side instead, so the token could go. We
-revoke the old token after the first live submission through the outbox.)
-- In the VM, the push helper runs only after `tools/pnp.sh check` passes. It drops that exact file,
-  plus one line (its sha256 and the lease id), into an **outbox** directory, then waits for the
-  host's answer before releasing the lease.
-- On the host, a timer copies the file out and treats it as **untrusted bytes**: it never compiles
-  or evaluates it (Lean can run code while elaborating). It checks the name against the unit shapes
-  (`lean/PEqualNP/Outside/L_<prog>_<n>.lean`, or the desk's R_/V_ forms), at most 512 KiB, the
-  sha256, clean UTF-8, no `sorry`, and not already on main. Then it commits that one file on your
-  fork's main, with a message built from the validated id only, pushes the branch `L-<prog>-<n>` with
-  your own credentials, and opens the upstream PR with `Lease: <uuid>` (strict UUID only). No LLM,
-  and no VM-supplied text goes into anything that interprets it.
-- The agent still needs to READ GitHub (duplicate checks, PR verdicts), and anonymous reads are
-  limited to 60 an hour per address. So the VM keeps its fine-grained token with every permission
-  removed (our step after the first live outbox submission): it can read public data, at the
-  authenticated rate limit, and write nothing. (A stricter
-  option is a host-side proxy for the GitHub API hosts that allows only reads and adds a read-only
-  token itself, so the VM holds no token at all; we judged a token that cannot write enough.)
+### 2.3 GitHub: the VM holds no GitHub credential and reaches no GitHub host
+(We started with a fork-scoped write token in the VM and a broker that vetted its pushes. On 30 Nov,
+following a friend's suggestions, we moved every GitHub credential and connection to the host.)
+- **Submitting.** The VM's push helper runs only after `tools/pnp.sh check` passes. It drops that
+  exact file, plus one line (its sha256 and the lease id), into an **outbox** directory and waits
+  for the host's answer before releasing the lease. A host timer copies the file out and treats it
+  as **untrusted bytes**: it never compiles or evaluates it (Lean can run code while elaborating).
+  It checks the name against the unit shapes (`lean/PEqualNP/Outside/L_<prog>_<n>.lean`, or the
+  desk's R_/V_ forms), at most 512 KiB, the sha256, clean UTF-8, no `sorry`, and not already on main.
+  Then it commits that one file on your fork's main, with a message built from the validated id
+  only, pushes with your own credentials, and opens the upstream PR with `Lease: <uuid>` (strict
+  UUID only). No LLM, and no VM-supplied text goes into anything that interprets it.
+- **Reading the repository.** The host keeps a mirror of upstream `main`, refreshed every two
+  minutes, and serves it with `git daemon` (fetch only; push is disabled) on the VM bridge address.
+  The VM's `upstream` remote points there, so `git fetch upstream` and the project's own scripts
+  work unchanged. Repack the mirror with a bitmap index, or a slow host spends minutes of CPU per
+  fetch working out what to send.
+- **Reading GitHub's API.** `gh` in the VM is set to send its requests as plain HTTP through a
+  Unix socket (`http_unix_socket`); a small relay (socat) carries them to the same host proxy that
+  adds the model API key. Requests addressed to api.github.com get a read-only policy: GET and HEAD,
+  and `POST /graphql` only when the document contains no mutation or subscription (strings and
+  comments skipped). Any Authorization header from the VM is dropped and the host's read-only token
+  added. `gh` in the VM holds a placeholder; there is no GitHub token anywhere in the VM.
+- **Tell the agent.** Its standing instructions now say: use `gh` for everything on GitHub; curl,
+  wget or git to GitHub hosts fail by design; read files on main from the clone after
+  `git fetch upstream`.
+- **Test before cutting over.** We put the host's outbox in a dry-run mode (it builds the commit
+  and answers "refused: dry run") and ran the VM's real push helper on a fake finished unit, on both
+  machines, before letting it push for real.
 
 ### 2.4 The wrapper: a deterministic loop around the agent
 A small program in the VM, started as a system service so it survives the agent killing its shell.
