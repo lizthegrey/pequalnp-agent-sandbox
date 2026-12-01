@@ -152,7 +152,7 @@ advice text; `multipass transfer` drops the executable bit; the VM manager may n
 
 ## 4. What is not here, and why
 
-No code. Our wrapper, proxies, broker and generators are specific to our machines, and we would
+No code. Our wrapper, proxies, outbox and generators are specific to our machines, and we would
 rather not ask anyone to run our code on theirs. Everything above can be built from the description
 in an afternoon with your own tools, inside your own trust boundary.
 
