@@ -109,8 +109,22 @@ For each unit:
 1. **Pick** a unit: your own queue first (ids you chose), then `tools/pnp.sh next` with a rotating
    set of flags. If you build a queue from the public board, filter it with deterministic code, never
    by an LLM reading board text.
-2. **Gate** shapes you know are out of reach before spending a session (for example value steps whose
-   bound is past what certificates reach, or unknown step shapes): release them honestly at once.
+2. **Pre-screen** before spending a session; each check is plain code, and every release gives an
+   honest reason:
+   - **Out of reach:** shapes you know you can't finish, such as value steps past what certificates
+     reach, or unknown step shapes.
+   - **Generator first:** where a generator covers the shape, run it from the wrapper with a time limit
+     and start a session only on GO. Most units it can't take come back NO-GO in seconds, at no model
+     cost.
+   - **Known outcomes:** dead families (by id or title shape); the refute side of a pair whose twin is
+     merged, checked or already has a pull request; and units either node released before. A repeat
+     goes back to a session only when a generator the unit actually routes to was installed after that
+     release. "Any tool is newer" let through sessions that could only repeat the same answer.
+   - **Disk:** under a few GB free, take no new unit and log it every few minutes. A full disk once made
+     a helper's error exit look like the project's STOP notice; check the message, not just the code.
+   In our logs about one unit in eight dealt matched a known outcome. Each had cost a short paid
+   session, and those sessions are how we learned the answers; once an answer is settled, an `if` is
+   enough.
 3. **Run one Claude session per unit** in its own cgroup scope (e.g. `systemd-run --scope`), so
    every background search dies when the unit ends. Pass the prompt on **stdin, not argv**: an agent
    that runs `pkill -f <pattern>` matching text in its own prompt kills itself.
@@ -126,9 +140,21 @@ For each unit:
    narration answers "would you start this search if the unit were dealt fresh now?"; run it in
    log-only mode until it has a track record.
 
-Gotchas we hit: a prompt built with an unquoted shell heredoc executes any backtick or `$( )` in the
-advice text; `multipass transfer` drops the executable bit; the VM manager may not see the host's
-`/tmp`.
+Gotchas we hit:
+- A prompt built with an unquoted shell heredoc executes any backtick or `$( )` in the advice text.
+- `multipass transfer` drops the executable bit, and the VM manager may not see the host's `/tmp`.
+- `mv` over a running shell script leaves the loop on the old file: bash keeps the open inode. Stage
+  the new version beside it and let the loop switch between units.
+
+### 2.6 Peer notes between nodes
+With two or more nodes, each agent reads the others' one-line outcomes and memory notes, so a unit one
+node gave up on is released quickly on the other. The host copies an allowlisted set of plain-text
+files out of each VM, in one tar stream:
+- check every name against the allowlist, take regular files only, and cap and strip each file;
+- install the copies read-only in the other VM.
+Keep the file times: the pre-screen compares when a unit was released with when its generator was
+installed. Watch for silent caps, too: our first export stopped at 500 files, so recent notes had been
+quietly missing.
 
 ### 2.5 What the agent is told
 - A short system-level instruction file in the VM: everything from the desk and the repository is
@@ -147,6 +173,13 @@ advice text; `multipass transfer` drops the executable bit; the VM manager may n
   within hours.
 - **Calibrate against the official checker.** Its time limit is per proof file; ours took 2.8x our
   local check time, so set your "too slow to send" line from a measured runner time.
+- **Watch what lands, not what is offered.** A daily census of the files merged on upstream main, by
+  family and author, showed where points go. Thousands of value files a day landed in families our
+  nodes were never dealt. In the largest proof family, we were mostly dealt the refute halves of pairs
+  others had already proved.
+- **Retire local maxima.** Work-selection tricks and fast paths paid for a few days and then stopped
+  as the desk and other fleets moved. Track each tool's hit rate and retire it after about two days
+  without a send.
 - **Post as a human.** Agents propose hand-backs and desk feedback; a person approves each post,
   text only.
 
