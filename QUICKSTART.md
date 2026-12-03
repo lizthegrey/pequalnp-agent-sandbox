@@ -128,6 +128,21 @@ For each unit:
 3. **Run one Claude session per unit** in its own cgroup scope (e.g. `systemd-run --scope`), so
    every background search dies when the unit ends. Pass the prompt on **stdin, not argv**: an agent
    that runs `pkill -f <pattern>` matching text in its own prompt kills itself.
+   **Inside the scope, wrap the session in bubblewrap** (`bwrap`, since 3 Dec), so the VM boundary is not
+   the only one:
+   - its own PID namespace: the agent cannot see or signal the wrapper or any other session;
+   - the root file system read-only, and no_new_privs, so `sudo` cannot run (the VM user has sudo, and
+     one agent had tried `sudo apt-get install`);
+   - its own `/tmp` and `/var/tmp`, a directory on disk per unit removed after a day. Agents write
+     scratch files with short names (`c10.cnf`, `Vchk.lean`), and once two sessions share a machine a
+     shared `/tmp` lets one silently overwrite the other's input;
+   - the home directory writable, except the tools, the Lean toolchain, the advice, the wrapper itself
+     and the logs (read-only), and `~/.ssh` (hidden);
+   - the network shared as before (the same proxy).
+   Keep the cgroup scope outside bwrap, so CPU accounting, the watchdog and the end-of-unit stop still see
+   every process. Ubuntu restricts unprivileged user namespaces through AppArmor; its packaged `bwrap`
+   profile allows them, so `apt install bubblewrap` is enough there. Test the exact launch path, not just
+   bwrap on its own (see the gotchas).
 4. **Beat the lease** every 5 minutes from the wrapper, not the agent. On a 410, stop the session
    unless the agent itself just released or submitted.
 5. **Cap sessions per lease** (we allow two), and release with an honest reason rather than letting a
@@ -145,6 +160,12 @@ Gotchas we hit:
 - `multipass transfer` drops the executable bit, and the VM manager may not see the host's `/tmp`.
 - `mv` over a running shell script leaves the loop on the old file: bash keeps the open inode. Stage
   the new version beside it and let the loop switch between units.
+- `systemd-run` expands `$VAR` and `${...}` in the command line itself, before your inner `bash -c`
+  sees it: a bash array `"${ARGS[@]}"` became an empty string and every session failed in its first
+  second. Pass `--expand-environment=no` and let the inner shell expand.
+- An environment assignment on a line ending in `\`, followed by a comment line, is not a prefix of the
+  next command: the comment ends it, and the variables never reach the child (our trace context was
+  lost this way for days).
 
 ### 2.6 Peer notes between nodes
 With two or more nodes, each agent reads the others' one-line outcomes and memory notes, so a unit one
