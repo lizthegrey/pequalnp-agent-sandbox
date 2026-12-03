@@ -175,6 +175,9 @@ Gotchas we hit:
 - An environment assignment on a line ending in `\`, followed by a comment line, is not a prefix of the
   next command: the comment ends it, and the variables never reach the child (our trace context was
   lost this way for days).
+- A spiral guard that stops "solver processes" by name (everything in the scope except the agent, shells and
+  Lean) must also spare the sandbox launcher once you add one. Ours sent TERM to `bwrap`, which took the
+  agent down with it: every guard stop ended the session with no outcome line and no release.
 
 ### 2.6 Peer notes between nodes
 With two or more nodes, each agent reads the others' one-line outcomes and memory notes, so a unit one
