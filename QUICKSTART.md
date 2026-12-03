@@ -128,6 +128,9 @@ For each unit:
      waiting on something. Short outcome lines, plans, notes and scripts stay: other nodes and the
      pre-screen read them. Also `git gc` the checkout now and then: interrupted fetches left temporary
      pack files, and one checkout's `.git` went from 3.0 GB to 1.3 GB.
+     Delete a pull request's branch (on your fork and wherever the host builds commits) once the PR is
+     merged, or closed for two weeks; only if the branch tip is still that PR's head, and never while any
+     PR from it is open. Keep recently closed ones: reopening a PR needs its branch.
    In our logs about one unit in eight dealt matched a known outcome. Each had cost a short paid
    session, and those sessions are how we learned the answers; once an answer is settled, an `if` is
    enough.
