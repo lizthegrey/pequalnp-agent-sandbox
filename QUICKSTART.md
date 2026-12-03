@@ -122,6 +122,12 @@ For each unit:
      release. "Any tool is newer" let through sessions that could only repeat the same answer.
    - **Disk:** under a few GB free, take no new unit and log it every few minutes. A full disk once made
      a helper's error exit look like the project's STOP notice; check the message, not just the code.
+     Agents leave solver inputs and logs in per-unit work directories, which grew to 16 GB on one node
+     in four days. Between units (at most every 6 hours), the wrapper deletes files over 256 KB from work
+     directories untouched for 3 days, unless the unit is still held or the agent left a note that it is
+     waiting on something. Short outcome lines, plans, notes and scripts stay: other nodes and the
+     pre-screen read them. Also `git gc` the checkout now and then: interrupted fetches left temporary
+     pack files, and one checkout's `.git` went from 3.0 GB to 1.3 GB.
    In our logs about one unit in eight dealt matched a known outcome. Each had cost a short paid
    session, and those sessions are how we learned the answers; once an answer is settled, an `if` is
    enough.
@@ -198,6 +204,10 @@ quietly missing.
   family and author, showed where points go. Thousands of value files a day landed in families our
   nodes were never dealt. In the largest proof family, we were mostly dealt the refute halves of pairs
   others had already proved.
+- **Act on false statements the same day.** When an agent shows a statement false (a checked proof
+  of the opposite side, or a negation), the desk can reserve the opposite side for you, but others
+  settle these within hours. In our first check, none of 70 such results banked over four days was
+  still open. Scan for them daily and ask (as a human) while the other side is still open.
 - **Retire local maxima.** Work-selection tricks and fast paths paid for a few days and then stopped
   as the desk and other fleets moved. Track each tool's hit rate and retire it after about two days
   without a send.
