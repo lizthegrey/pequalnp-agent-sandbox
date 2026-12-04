@@ -122,7 +122,10 @@ For each unit:
      release. "Any tool is newer" let through sessions that could only repeat the same answer. A unit
      released as false is released again whatever was installed since: a new tool cannot make a false
      statement true. (Ours missed this once because the outcome line said the refuting proof was "BANKED",
-     which the check read as a held proof.)
+     which the check read as a held proof.) Read "held a proof" from the outcome's tags only, never from
+     its free text: an agent that wrote "released other, BANKED" about its notes got the same unit back
+     for an 11-minute session that ended in the same answer. Agents also need the same definition of a
+     newer tool as the wrapper; one re-ran everything because an unrelated solver had been updated.
    - **Disk:** under a few GB free, take no new unit and log it every few minutes. A full disk once made
      a helper's error exit look like the project's STOP notice; check the message, not just the code.
      Agents leave solver inputs and logs in per-unit work directories, which grew to 16 GB on one node
