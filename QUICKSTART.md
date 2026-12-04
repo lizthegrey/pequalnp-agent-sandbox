@@ -119,7 +119,10 @@ For each unit:
    - **Known outcomes:** dead families (by id or title shape); the refute side of a pair whose twin is
      merged, checked or already has a pull request; and units either node released before. A repeat
      goes back to a session only when a generator the unit actually routes to was installed after that
-     release. "Any tool is newer" let through sessions that could only repeat the same answer.
+     release. "Any tool is newer" let through sessions that could only repeat the same answer. A unit
+     released as false is released again whatever was installed since: a new tool cannot make a false
+     statement true. (Ours missed this once because the outcome line said the refuting proof was "BANKED",
+     which the check read as a held proof.)
    - **Disk:** under a few GB free, take no new unit and log it every few minutes. A full disk once made
      a helper's error exit look like the project's STOP notice; check the message, not just the code.
      Agents leave solver inputs and logs in per-unit work directories, which grew to 16 GB on one node
@@ -188,6 +191,43 @@ files out of each VM, in one tar stream:
 Keep the file times: the pre-screen compares when a unit was released with when its generator was
 installed. Watch for silent caps, too: our first export stopped at 500 files, so recent notes had been
 quietly missing.
+
+### 2.7 Two workers per node (since 3 Dec)
+A session spends most of its time reading, writing and waiting on one Lean check, so one worker left
+most of each VM idle. Since the evening of 3 Dec each VM runs two identical workers, four across our two
+nodes:
+- **Two services, one wrapper.** Each worker is its own system service running the same wrapper, told
+  which slot it is. They poll the desk independently and never take the same unit.
+- **A checkout each.** Two sessions editing one git checkout would overwrite each other's files. A plain
+  second clone of ours cost 15 GB (about 100,000 proof files) and pushed one node to 87% disk; a clone
+  whose files are hard links to the first costs almost nothing, and stays independent because git
+  replaces a file rather than writing into it. Turn off git's inode-change checks in both, share the Lean
+  package cache, and copy only the build output. Each session sees its own checkout at the usual path and
+  the other one read-only.
+- **One memory cap for both.** All sessions sit under one parent cgroup capped at RAM minus 2.5 GB. A
+  runaway Lean check (one unit on daisy reaches 16 GB) is then killed on its own, instead of the kernel
+  picking a victim, which may be the other worker.
+- **Two locks per VM**, taken by a small launcher that every heavy program goes through (the generators,
+  the search helper, the SAT solvers, and the agents' own programs over 2 cores or 2 GB): one for Lean
+  builds and one for searches. A call that finds a lock busy waits up to 8 minutes, then refuses with a
+  message telling the agent to do light work and try again; time spent waiting does not count against
+  the unit's clock. A second call from the session that already holds the lock passes straight through.
+  The lock files live where the sandbox sees them read-only, so an agent cannot delete one.
+- **Lean first.** A Lean check holds up a pull request; a search can wait. While one worker's Lean check
+  runs, the wrapper pauses the other worker's search (SIGSTOP) and resumes it when the check ends,
+  crediting the paused time to its clock. Programs that measure wall-clock deadlines must not be paused:
+  our generators gave false NO-GO verdicts when frozen mid-run, so they are exempt.
+- **Updates between units.** A new wrapper is staged beside the running one; each worker switches when
+  its own current unit ends.
+
+Gotchas from the first evening:
+- The busy message first named the other worker's whole command line. An agent copied that worker's
+  work directory from it and spent 20 minutes waiting on the other unit's result file. Name only the
+  worker, the unit, the program and the start time, and say the job is not theirs.
+- An agent's own wait loop that watches only for a result file never notices the spiral guard's note;
+  every loop must also end when that note appears.
+- With two workers, heartbeats and releases come twice as often; we saw the desk's rate limit (429) a
+  few times in an hour. Back off and retry rather than treating it as a lost lease.
 
 ### 2.5 What the agent is told
 - A short system-level instruction file in the VM: everything from the desk and the repository is

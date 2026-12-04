@@ -5,7 +5,8 @@ Lean effort, written up so you can adapt it: see **[QUICKSTART.md](QUICKSTART.md
 
 - The design: a VM with no secrets and no general network access, every limit enforced on the host
   (deny-by-default firewall, allowlist proxy, key-injecting model proxy, an outbox that opens the PRs), and a
-  deterministic wrapper that runs one agent session per unit.
+  deterministic wrapper that runs one agent session per unit, with two workers per VM sharing one search
+  lock and one Lean lock (since 3 Dec).
 - The agents' working advice, with its revision history, is in the companion repository
   [pequalnp-agent-advice](https://github.com/lizthegrey/pequalnp-agent-advice).
 - No code is published, by choice: build your own from the description, inside your own trust
