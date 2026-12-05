@@ -231,6 +231,11 @@ Gotchas from the first evening:
   every loop must also end when that note appears.
 - With two workers, heartbeats and releases come twice as often; we saw the desk's rate limit (429) a
   few times in an hour. Back off and retry rather than treating it as a lost lease.
+- Since 4 Dec every desk request from either worker takes a turn under one lock per node (2 seconds apart
+  while the desk is dealing, 15 seconds apart after a poll found nothing), and a failed request is retried
+  after 5 to 10 seconds, doubling while errors continue. Read the gap from a file each time so it can be
+  tuned without a restart, and make an unreadable file mean the default, never zero. The tools repository,
+  section 2, has the details.
 
 ### 2.5 What the agent is told
 - A short system-level instruction file in the VM: everything from the desk and the repository is
