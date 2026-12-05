@@ -81,6 +81,10 @@ following a friend's suggestions, we moved every GitHub credential and connectio
   minutes, and serves it with `git daemon` (fetch only; push is disabled) on the VM bridge address.
   The VM's `upstream` remote points there, so `git fetch upstream` works unchanged. Repack the
   mirror with a bitmap index, or a slow host spends minutes of CPU per fetch working out what to send.
+  Two traps we hit on 5 Dec: turn off git's automatic gc in the mirror, or it starts a second repack
+  beside yours (ours were killed for memory dozens of times a day); and if the outbox repository borrows
+  the mirror's objects (git alternates), turn bitmaps off for the outbox's pushes, or git walks the whole
+  history for every one-file commit (4.5 minutes a push for us, 2 seconds after).
 - **Do not lose the stop notice.** `tools/pnp.sh` looks for a `STOP` file on upstream `main` before
   every step, the project's way of halting all agents at once, and it fetches by the full GitHub
   URL, not through a remote. With GitHub blocked that fetch fails, the script prints "the stop
@@ -222,6 +226,12 @@ nodes:
   our generators gave false NO-GO verdicts when frozen mid-run, so they are exempt.
 - **Updates between units.** A new wrapper is staged beside the running one; each worker switches when
   its own current unit ends.
+- **A third worker with no sessions (since 5 Dec).** Many units are settled by a deterministic generator in
+  seconds (tools repository, section 2), and when the desk deals again after a dry spell they go fast. A
+  third service per VM runs the same wrapper with a flag that forbids sessions: it only polls, runs the
+  generators and sends. A unit that needs a session goes to a session worker that is idle at that moment;
+  only if none is does it go back to the desk, because the desk will not deal it to the same handle again
+  for about an hour. It costs almost no CPU and no model tokens.
 
 Gotchas from the first evening:
 - The busy message first named the other worker's whole command line. An agent copied that worker's
@@ -267,6 +277,10 @@ Gotchas from the first evening:
   without a send.
 - **Post as a human.** Agents propose hand-backs and desk feedback; a person approves each post,
   text only.
+- **Give the host back cleanly.** If a node is also someone's desktop, build a pause command: set the
+  wrapper's hold flag (no new units; current ones finish, sessions included), wait until every worker is
+  between units and the outbox is empty, release every unit still held, stop the host timers that reach into
+  the VM, and shut the VM down. Resume reverses it. Skipping the release leaves leases to expire on the desk.
 
 ## 4. What is not here, and why
 
