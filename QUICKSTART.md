@@ -173,6 +173,11 @@ For each unit:
    the agent keeps control and writes up and releases. A second model reading the agent's recent
    narration answers "would you start this search if the unit were dealt fresh now?"; run it in
    log-only mode until it has a track record.
+8. **Hold local checks to the official limits** (since 5 and 6 Dec). Wrap `lake` and `lean` so every build
+   in the VM is ended past the checker's memory limit and past 1.5 times its time limit for that file, with
+   a message the agent can act on. A file over either limit can never be accepted, and without a ceiling
+   one long build can also hold whatever priority your scheduler gives Lean: ours held it for 33 minutes,
+   and the spiral guard deferred to it.
 
 Gotchas we hit:
 - A prompt built with an unquoted shell heredoc executes any backtick or `$( )` in the advice text.
@@ -232,6 +237,12 @@ nodes:
   generators and sends. A unit that needs a session goes to a session worker that is idle at that moment;
   only if none is does it go back to the desk, because the desk will not deal it to the same handle again
   for about an hour. It costs almost no CPU and no model tokens.
+- **Queued units go to any idle worker (since 6 Dec).** A unit one worker prefetched and is renewing moves,
+  under a lock, to a sibling that is running with no unit and no session, instead of waiting for its own
+  worker's session to end.
+- **The model is a file, not code (since 6 Dec).** Each session reads which model to use from a file at
+  start, so a fleet near its usage limit can drop to a cheaper model at once; keep the larger models for
+  the supervising and tool-building sessions.
 
 Gotchas from the first evening:
 - The busy message first named the other worker's whole command line. An agent copied that worker's
@@ -254,6 +265,8 @@ Gotchas from the first evening:
 - The working advice (see the advice repository): what earns (only Lean-checked output), the first
   five minutes (duplicates, twins, earlier attempts), dead families, one clock per unit with
   known-answer controls, and the certificate routes that have actually merged.
+- Keep the advice short: every session reads all of it. Ours had grown to 306 lines by 6 Dec; removing
+  dated evidence, rules the wrapper enforces itself and families no longer dealt took it to 172.
 
 ## 3. Running it
 
