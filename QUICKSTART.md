@@ -231,12 +231,20 @@ nodes:
   our generators gave false NO-GO verdicts when frozen mid-run, so they are exempt.
 - **Updates between units.** A new wrapper is staged beside the running one; each worker switches when
   its own current unit ends.
-- **A third worker with no sessions (since 5 Dec).** Many units are settled by a deterministic generator in
+- **A third worker with no sessions (5 to 6 Dec, retired).** Many units are settled by a deterministic generator in
   seconds (tools repository, section 2), and when the desk deals again after a dry spell they go fast. A
   third service per VM runs the same wrapper with a flag that forbids sessions: it only polls, runs the
   generators and sends. A unit that needs a session goes to a session worker that is idle at that moment;
   only if none is does it go back to the desk, because the desk will not deal it to the same handle again
-  for about an hour. It costs almost no CPU and no model tokens.
+  for about an hour. It costs almost no CPU and no model tokens. We retired it on 6 Dec; its slot runs sessions
+  now, and every worker still runs the generators before any session.
+- **Ask for generator-shaped rows by id (since 4 Dec, walkers 6 Dec).** A picker reads the public board
+  every 2 minutes and lists free rows a no-session generator takes (from the title, or one row read where
+  the title is not enough), newest first; the next poll asks the desk for them by id. When the desk is
+  busy this is how such rows reach us before another fleet's session takes them.
+- **Clear failed git fetches.** A fetch that is killed mid-transfer leaves a `tmp_pack_*` file in
+  `.git/objects/pack`. On one node three working trees held 11 GB of them in a day; delete any over an
+  hour old while no git process is running.
 - **Queued units go to any idle worker (since 6 Dec).** A unit one worker prefetched and is renewing moves,
   under a lock, to a sibling that is running with no unit and no session, instead of waiting for its own
   worker's session to end.
