@@ -221,6 +221,11 @@ nodes:
   replaces a file rather than writing into it. Turn off git's inode-change checks in both, share the Lean
   package cache, and copy only the build output. Each session sees its own checkout at the usual path and
   the other one read-only.
+- **Suffix every slot, the first one too.** Our first worker kept its pre-split names (an unsuffixed
+  checkout, log, service and cgroup scope), so every script carried an "if slot a" branch. On 6 Dec we
+  renamed it to match the others (checkout-a, log-a, service-a, scope-a), with the slots stopped for a few
+  minutes. Each session still sees its checkout at the old unsuffixed path, which is now only an empty
+  mount point outside the sandbox, so the agents' instructions did not change.
 - **One memory cap for both.** All sessions sit under one parent cgroup capped at RAM minus 2.5 GB. A
   runaway Lean check (one unit on daisy reaches 16 GB) is then killed on its own, instead of the kernel
   picking a victim, which may be the other worker.
