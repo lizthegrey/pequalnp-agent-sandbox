@@ -43,6 +43,11 @@ Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pe
 - Inside: elan + the pinned Lean toolchain, `lake exe cache get` for Mathlib, the upstream
   `tools/pnp.sh`, SAT solvers (kissat, cadical), z3, python3. Install packages from the distribution
   archive only.
+- **Keep the VM clock right without opening a port.** With egress denied, the guest's NTP pools never
+  answer, and a host reboot that suspends and resumes the VM (multipass does) leaves the guest clock
+  minutes behind: our arm64 guest lost 5 minutes, the x86 one corrected itself. Load `ptp_kvm` in the
+  guest, point chrony at it (`refclock PHC /dev/ptp0 poll 2 dpoll -2`, `makestep 1 -1`) and remove the
+  default pool sources: with them configured, chrony never used the PTP clock.
 
 ### 2.2 Egress: deny by default
 - Host firewall rule: drop everything from the VM's network, DNS included, except DHCP, the two
