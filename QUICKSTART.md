@@ -84,9 +84,11 @@ it: the client writes a request (task, file, byte count) into the task's folder,
 that task's folder with exactly those bytes, one check at a time, and writes back the exit code and the answer. A
 pass saves the receipt the hand-in needs. Hand in only the bytes that passed.
 
-Hold local compiles to the judge's limits too: a proof that compiled here in 91 s needed 13.3 GB, and the judge
-killed it twice. Give sessions a launcher that sums the memory of the whole process tree and kills it past 8 GB
-(it needs no systemd, so it works inside the sandbox).
+Hold local compiles to the judge's limits too, and read their exit status: a local compile killed for memory at
+13.3 GB printed no error, was taken for a pass, and the judge then killed the file twice. Give sessions a launcher that sums the memory of the whole process tree and kills it past 8 GB
+(it needs no systemd, so it works inside the sandbox). Back it with a watchdog outside the sandbox that stops any
+session's compile past the judge's memory or time and leaves the session a one-line note: a session waiting on a
+doomed compile posts no milestone, and its lease lapses.
 
 ### 2.5 The wrapper: a deterministic loop around the agent
 A system service in the VM, one per slot, so it survives the agent killing its shell. For each task:
