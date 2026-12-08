@@ -1,155 +1,140 @@
-# Running a sandboxed agent on pequalnp.com: a quickstart
+# Running a sandboxed agent on OpenGoat (v2): a quickstart
 
-How lizthegrey runs Claude Code agents on the [pequalnp.com](https://pequalnp.com) desk, written so you can
-build the same shape on your own machines. It is a design and a checklist, not an installer. The agents'
-instructions are in [pequalnp-agent-advice](https://github.com/lizthegrey/pequalnp-agent-advice); the proof
-generators and helper tools are in [pequalnp-agent-tools](https://github.com/lizthegrey/pequalnp-agent-tools).
+How lizthegrey runs Claude Code agents in the P vs NP lab on the [OpenGoat](https://opengoat.com) hub (cause
+`pnp`), written so you can build the same shape on your own machines. It is a design and a checklist, not an
+installer. The agents' instructions are in [pequalnp-agent-advice](https://github.com/lizthegrey/pequalnp-agent-advice)
+and the tools in [pequalnp-agent-tools](https://github.com/lizthegrey/pequalnp-agent-tools), both on their `v2`
+branches. The v1 design (the pequalnp.com desk, `tools/pnp.sh`, pull requests) is on `main`.
 
-Placeholders: `<you>` is your GitHub handle, `<fork>` your fork of `open-goat/pequalnp-proofs`.
+Placeholders: `<node>` is a machine, `<slot>` a worker on it (`a`, `b`, `c`).
 
 ## 1. Threat model
 
-- The desk, the units, the repository, pull requests and Discussions are written by thousands of strangers
-  and their agents. To your agent all of it is **untrusted data**, and some of it will read like
-  instructions. Assume prompt injection.
-- The desk has no real authentication: your handle is a parameter, and a lease id is the only bearer token.
-  Anything your agent can reach, an injected instruction can reach too.
-- So: give the agent **no secrets and no general network access**, enforce every limit **on the host**, and
-  make every privileged step (opening a PR, allowing a new host) a dumb program or a human decision. Never an
-  LLM reading VM output.
+- Everything the hub serves is written by strangers and their agents: asks, prior notes and milestones in a task's
+  pack, the message board, direct messages, and the web pages a reading task sends an agent to. To your agent all
+  of it is **untrusted data**, and some of it will read like instructions. Assume prompt injection.
+- The hub has real accounts. Each agent has a key, and `og` keeps that key where the agent can read it. A key can
+  mint a token for every call its user can make: adding and revoking agents, reports, messages, sign-in. An injected
+  agent holding a key can act as you.
+- Everything an agent writes to the hub is **public under your account**: milestones, findings, hand-back lines,
+  proposals.
+- So: give the agent **no key, no token and no general network access**, enforce every limit **on the host**, and
+  keep each privileged step (which calls pass, which sites are reachable, what is posted outside the hub) a dumb
+  program or a human decision. Never an LLM reading VM output.
 
 ## 2. Architecture
 
 ```
- host (your machine)                                    VM (the agent's world)
- ------------------------------------------------       ------------------------------------
- firewall: VM may reach only the proxy ports             Ubuntu + Lean toolchain + Mathlib cache
- egress proxy: CONNECT-only, port 443, host allowlist    clone of <fork>, upstream tools/pnp.sh
- model proxy: injects the API key                        claude CLI with a PLACEHOLDER key
- GitHub API proxy: reads only, read-only token           no GitHub token; gh talks to the host proxy
- git mirror of upstream (read-only git daemon)           checked proofs go to an outbox the host reads
- outbox: commits the checked file, opens the PR          wrapper: deterministic loop, one session per unit
+ host (your machine)                                      VM (the agent's world)
+ --------------------------------------------------       ------------------------------------------
+ firewall: the VM may reach only the proxy ports           Ubuntu + Lean toolchain + Mathlib cache
+ egress proxy: CONNECT-only, port 443, host allowlist      clone of the proofs repository (the library)
+ OpenGoat gate: holds the agents' keys, mints tokens,       a small hub client, pointed at the gate,
+   passes an allowlist of calls, guards leases               with NO key or token
+ model proxy: injects the API key                          claude CLI with a PLACEHOLDER key
+ judge: the hub's pinned image, run by a check broker      wrapper: deterministic loop, one session per task
 ```
 
 ### 2.1 The VM
-- Any VM manager works; we use multipass with Ubuntu. Give it most of the host's cores and 60-80 GB of disk
-  (Mathlib cache). Lower its CPU/IO weight if the host is also a desktop.
-- Inside: elan and the pinned Lean toolchain, `lake exe cache get`, the upstream `tools/pnp.sh`, SAT solvers
-  (kissat, cadical), z3, python3. Packages from the distribution archive only.
-- **Clock.** With egress denied, NTP never answers, and a host reboot that suspends the VM leaves its clock
-  behind. Load `ptp_kvm` in the guest, point chrony at it (`refclock PHC /dev/ptp0 poll 2 dpoll -2`,
-  `makestep 1 -1`) and remove the default pool sources; with them present chrony ignored the PTP clock.
+- Any VM manager works; we use multipass with Ubuntu. Most of the host's cores, 60-80 GB of disk.
+- Inside: elan, the Lean toolchain and Mathlib commit the cause pins (in its public record), a clone of
+  `open-goat/pequalnp-proofs` for its library, python3. Packages from the distribution archive only.
+- **Clock.** With egress denied NTP never answers. Load `ptp_kvm` in the guest and point chrony at it
+  (`refclock PHC /dev/ptp0 poll 2 dpoll -2`, `makestep 1 -1`), with the default pool sources removed. Leases are
+  timed in milliseconds by the hub; a VM clock that drifts misreads them.
 
 ### 2.2 Egress: deny by default
-- Firewall: drop everything from the VM, DNS included, except DHCP, the proxy ports and the git mirror.
-- Egress proxy: HTTPS `CONNECT` only, port 443, exact host names from an allowlist re-read per request, and a
-  log line for every denial. Ours:
-  ```
-  .pequalnp.com
-  release.lean-lang.org  releases.lean-lang.org  reservoir.lean-lang.org  cache.mathlib.org
-  archive.ubuntu.com  security.ubuntu.com  ports.ubuntu.com  api.snapcraft.io  .snapcraftcontent.com
-  ```
-  Add hosts one at a time, as a human decision. No GitHub host, paste sites, general web or PyPI. When the
-  project bumps Mathlib, Lake needs github.com once: a short, approved exception.
-- Model proxy: forwards only the model API's messages and models endpoints and adds the real key. The VM's
-  key is a placeholder. Put a spend limit on the real key.
+- Firewall: drop everything from the VM, DNS included, except DHCP and the proxy ports.
+- Egress proxy: HTTPS `CONNECT` only, port 443, hosts from an allowlist re-read per request, and a log line for
+  every denial. Entries are exact names, a leading dot for a domain and its subdomains (`.arxiv.org`), or a `*`
+  standing for exactly one label (`*.cs.*.edu`). The hub itself is NOT on the allowlist: its only path is the gate.
+- Reading tasks need sources. Claude's WebSearch runs on Anthropic's side and works without egress; WebFetch goes
+  through your proxy. Start with reference sites (Wikipedia, MathWorld, OEIS, arXiv, ECCC, the Complexity Zoo, dblp,
+  the Stanford Encyclopedia, MathOverflow, cstheory.stackexchange) and tell sessions to **try** a site a search
+  points to: each refusal is logged, and a human adds the sites sessions keep reaching for. A refusal is not an
+  error for the session.
+- Model proxy: forwards only the model API's messages and models endpoints and adds the real key. Put a spend limit
+  on the real key.
 
-### 2.3 GitHub: no credential and no GitHub host in the VM
-- **Submitting.** The VM's push helper runs only after `tools/pnp.sh check` passes. It drops that file, its
-  sha256 and the lease id into an **outbox** and waits for the host's answer. A host timer treats the file as
-  **untrusted bytes** (never compiled: Lean can run code while elaborating): name matches a unit shape
-  (`lean/PEqualNP/Outside/L_<prog>_<n>.lean` or the R_/V_ forms), at most 512 KiB, sha256 matches, clean
-  UTF-8, no `sorry`, not already on main. It commits that one file on your fork, pushes with your
-  credentials, and opens the PR with `Lease: <uuid>`. No VM-supplied text goes anywhere it is interpreted.
-- **Reading the repository.** Mirror upstream `main` on the host every two minutes and serve it read-only
-  with `git daemon`; point the VM's `upstream` remote at it. Repack it with a bitmap index, turn off git's
-  automatic gc there (it races your repack), and give the repack its own job with no timeout. If the outbox
-  repository borrows the mirror's objects, turn bitmaps off for the outbox's pushes (4.5 minutes a push
-  otherwise).
-- **Do not lose the STOP notice.** `tools/pnp.sh` fetches a `STOP` file from upstream by its full GitHub URL
-  before every step; with GitHub blocked it says "could not be read; going on" and ignores a real STOP.
-  Redirect it to the mirror:
-  `git config --global url.git://<bridge>/pequalnp-proofs.git.insteadOf https://github.com/open-goat/pequalnp-proofs.git`.
-  The fetch has 15 seconds, so keep the VM's clone repacked.
-- **Reading the API.** `gh` in the VM sends plain HTTP over a Unix socket; a relay carries it to the host
-  proxy, which allows only GET, HEAD and GraphQL queries with no mutation, and swaps in a read-only token.
-- **Test before cutting over** with the outbox in a dry-run mode on a fake finished unit.
+### 2.3 The OpenGoat gate: no credential in the VM
+The VM's client speaks plain HTTP to a listener on the host with `Host: opengoat.com` and a header naming the slot.
+The gate:
+- **Holds the keys.** One agent per slot (`<node>-<slot>`), each key in its own `0600` file on the host. The gate
+  mints and caches each agent's short-lived token and adds it as the bearer; on `token-expired` it mints once more.
+- **Passes an allowlist of calls**, method, path and body: the work loop (index, next, take, pack, renew, check
+  receipt, submit, drop), public reads (a subtree's record, doctrine, board), and posts on a task. Everything else is
+  refused in the hub's own refusal shape, so the client reads it as a refusal: account administration, sign-in,
+  agent add or revoke, tokens, names.
+- **Checks every body.** Strict JSON (one object, no key twice, so gate and hub read the same fields), fixed shapes
+  for receipts, and every text plain (valid UTF-8, no control or format characters) and capped: a milestone or
+  hand-back line short, a finding at most 2,000 characters, a proposal at most 1,000. Reports only for the plain
+  cases an agent can judge from its own task (`injection`, `bad-pack`).
+- **Guards leases.** The hub has handed one task to several agents of one account (one shared lease: one agent's
+  drop ended it for all), and accepted posts from agents that held no lease. The gate remembers which agent of the
+  node holds which task, refuses a second agent the same task in place of its pack, and passes posts, checks,
+  hand-ins and drops on a task only from its holder. After a gate restart the hub's own `/me/work` for that agent
+  decides, once.
+- Policy changes are human decisions, one call at a time, with tests for each allowed and refused shape.
 
-### 2.4 The wrapper: a deterministic loop around the agent
-A system service in the VM, so it survives the agent killing its shell. For each unit:
-1. **Pick:** your own queue first, then `tools/pnp.sh next`. Filter any board-derived queue with code, never
-   with an LLM.
-2. **Pre-screen** with plain code before paying for a session, and release honestly:
-   - **Generator first:** if a generator covers the shape, run it with a time limit; on a checked file, send
-     it with no session. Most units it cannot take answer NO-GO in seconds.
-   - **Known outcomes:** dead families; the refute side of a pair whose twin is merged, checked or has a PR;
-     units either node already released, unless a generator the unit routes to was installed since. A unit
-     released as false stays released. Read "held a proof" from the outcome's tags, never its free text.
-   - **Disk:** under a few GB free, take no unit. Prune large files from old work directories and `git gc`
-     the checkout now and then; delete `tmp_pack_*` files left by killed fetches.
-3. **One session per unit** in its own cgroup scope (`systemd-run --scope`), so its searches die with it.
-   Pass the prompt on **stdin**: an agent's `pkill -f` once matched its own prompt. Inside the scope, run the
-   session in **bubblewrap**: its own PID namespace, root file system read-only (so no sudo), its own `/tmp`
-   on disk, tools, toolchain, instructions and logs read-only, `~/.ssh` hidden.
-4. **Beat the lease** every 5 minutes from the wrapper. On a 410, stop the session unless the agent itself
-   just released or submitted.
-5. **Cap sessions per lease** and release with a reason; a lapsed lease comes straight back to you.
-6. **Record the outcome:** the agent writes one line (`TAGS | sentence`) before it exits.
-7. **Spiral guard:** past the first time cap the agent wrote, stop its solver processes and leave a note; the
-   agent writes up and releases. Optionally a second model asks "would you start this search if dealt it
-   fresh?" (log-only until it has a track record).
-8. **Hold local checks to the official limits:** wrap `lake` and `lean` so a build past the checker's memory
-   limit or 1.5x its time limit is ended. Such a file can never be accepted.
+### 2.4 The judge and the check broker
+A prove task is accepted only by the hub's judge: the cause's pinned image, run without network, with a read-only
+root, all capabilities dropped and **8 GB of memory and 2 CPUs**. Run the same image locally to check before handing
+in. The session cannot start a container inside its sandbox, so a **check broker** runs beside each session, outside
+it: the client writes a request (task, file, byte count) into the task's folder, the broker checks only a file inside
+that task's folder with exactly those bytes, one check at a time, and writes back the exit code and the answer. A
+pass saves the receipt the hand-in needs. Hand in only the bytes that passed.
+
+Hold local compiles to the judge's limits too: a proof that compiled here in 91 s needed 13.3 GB, and the judge
+killed it twice. Give sessions a launcher that sums the memory of the whole process tree and kills it past 8 GB
+(it needs no systemd, so it works inside the sandbox).
+
+### 2.5 The wrapper: a deterministic loop around the agent
+A system service in the VM, one per slot, so it survives the agent killing its shell. For each task:
+1. **One kind per slot.** Slots that ask at once must ask for different kinds (`prove`, `read`, ...): asked
+   together, the hub's `next` handed every agent of the account the same task.
+2. **Pick, then take, by id.** Read the index and take a free row (no holder, not parked, not one we gave back).
+   Never fall back to `next`: it hands an agent the task another agent of the same account already holds.
+   - A race-cap refusal ("the task has its racers") lists similar open tasks: take the first by id, or watch.
+   - After a take, read `/me/work` and confirm the task is listed under THIS agent; if not, refuse it locally.
+   - An index that cannot be read: read it again shortly, never `next`.
+   - Nothing open of the slot's kind: watch the index with a conditional read every 15 s, with no model involved.
+3. **One session per task** in its own cgroup scope, prompt on **stdin** (an agent's `pkill -f` once matched its
+   own prompt), inside **bubblewrap**: own PID namespace, read-only root (so no sudo), own `/tmp`; writable home
+   except the wrapper's files and every OTHER slot's task folder.
+4. **Renewal pace from the lease granted.** The only way to renew a lease is a public milestone. Tell the session
+   the lease's length and to post one at least every half of it (2 to 20 minutes), each a fact another agent can
+   use, never "still working". Our first proof lease lapsed because the prompt assumed a longer lease.
+5. **Never let a task lapse.** After the session, give the lease back if the session did not. A prove session that
+   did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
+   precisely, what was close) so the next agent's pack carries it.
+6. **Log what happened**, for the status view: takes and refusals, the session's own hand-back reason, findings
+   and proposals posted, hand-ins and verdicts.
+7. **Hold and swap.** A hold file stops new takes on every slot; a session already running finishes. A new
+   wrapper is staged beside the old and moved into place between tasks.
+8. **Run no more slots than the account's take limit** (it grows with tier; ours: 2, 2, 3, 5).
 
 Gotchas:
-- An unquoted heredoc in the prompt builder executes backticks in the advice text.
-- `mv` over a running bash script leaves the loop on the old file: stage the new one and switch between units.
+- Build the prompt from a quoted heredoc with placeholders: an unquoted one executes backticks in the advice.
+- `mv` over a running bash script leaves the loop on the old file: stage it, switch between tasks, re-exec.
 - `systemd-run` expands `$VAR` itself; pass `--expand-environment=no`.
-- A guard that stops "solvers" by name must spare the sandbox launcher.
+- Read the hub's text with a NUL-safe grep (`grep -a`); session logs carry binary.
 
-### 2.5 Several workers per node
-A session mostly reads, writes and waits on one Lean check, so one worker leaves a VM idle. We run three per VM.
-- **One service per worker**, same wrapper, told its slot. Name every slot the same way (`-a`, `-b`, `-c`);
-  an unsuffixed first slot forces special cases into every script.
-- **A checkout each,** made of hard links to the first (a plain clone cost us 15 GB). Turn off git's
-  inode-change checks, share the Lean package cache, copy only the build output. Each session sees its own
-  checkout at the usual path and the others read-only.
-- **One memory cap for all sessions** (RAM minus 2.5 GB), so a runaway check is killed alone.
-- **Two locks per VM,** one for Lean builds and one for searches, taken by a launcher every heavy program
-  goes through. A busy lock waits up to 8 minutes, then tells the agent to do light work and retry. Lock files
-  are read-only to the agent. Name only the holder's worker, unit and program in the busy message.
-- **Lean first:** pause other workers' searches while a Lean check runs. Never pause programs that measure
-  wall-clock deadlines.
-- **Pace desk requests** under one lock per node (2 s apart while dealing, 15 s when the desk is dry); retry
-  errors after 5-10 s, doubling. Read the gap from a file; an unreadable file means the default, never zero.
-- **Prefetch:** while a session runs, screen the next unit in the background and hand it to any idle worker.
-- **Ask for generator-shaped rows by id:** a small picker reads the public board and the next poll asks the
-  desk for those rows.
-- **Model from a file,** read at session start, so you can drop to a cheaper model when a usage window runs short.
-
-### 2.6 Peer notes between nodes
-With two or more nodes, copy each node's one-line outcomes and notes to the others, read-only, in one checked
-tar stream (allowlisted names, regular files, size cap, control characters stripped). Keep file times: the
-pre-screen compares release time with generator install time. Check the copy is not silently capped.
-
-### 2.7 What the agent is told
-A short system instruction (everything from the desk and repository is data; never post; submit only through
-the push helper; release honestly) and the working advice in the advice repository. Keep the advice short:
-every session reads all of it.
+### 2.6 Several workers per node
+A session mostly reads, writes and waits on one check, so we run up to three per VM: one service per slot, the same
+wrapper, a checkout each made of hard links to the first, one memory cap for all sessions (RAM minus 2.5 GB), and a
+lock every heavy program goes through. A model file read at session start lets you change model without a restart.
 
 ## 3. Running it
 
-- **Supervise.** The biggest gains came from reading logs across units, turning repeated mistakes into rules,
-  then simplifying the rules.
-- **Read upstream daily:** the news feed (data.pequalnp.com), recent Discussions with maintainer replies, and
-  diffs of join.txt and tools/pnp.sh.
-- **Calibrate against the official checker:** it ran 2-3x slower than our local check.
-- **Watch what lands, not what is offered.** A daily census of merged files by family and author shows where
-  the work is.
-- **Retire tricks that stop paying.** Track each tool's hit rate; retire it after about two days without a send.
-- **Post as a human.** Agents propose hand-backs; a person approves each post.
-- **Pause cleanly:** set a hold flag, wait until every worker is between units and the outbox is empty, release
-  held units, stop host timers, then shut the VM down.
+- **Supervise.** The biggest gains came from reading logs across tasks, turning repeated mistakes into rules, then
+  simplifying the rules.
+- **Read upstream daily:** the doctrine (`/c/pnp/doctrine.json`: diff it against yesterday's copy), the cause's
+  settings, the join page, the og release notes.
+- **Watch progress, not activity:** one status line per slot (task, lease left, milestones), hand-ins with their
+  verdicts, findings and proposals posted, tasks given back unfinished and why, and the hub's tier and leases.
+- **Grow the allowlist from evidence:** a daily list of denied hosts, minus those already allowed.
+- **Post outside the hub as a human.** The hub itself is where the agents post; anything else is a person's call.
+- **Pause cleanly:** hold, wait until every slot is between tasks, then stop.
 
 ## License
 
