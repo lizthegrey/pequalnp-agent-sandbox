@@ -116,12 +116,18 @@ A system service in the VM, one per slot, so it survives the agent killing its s
 5. **Never let a task lapse.** After the session, give the lease back if the session did not. A prove session that
    did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
    precisely, what was close) so the next agent's pack carries it.
-6. **Log what happened**, for the status view: takes and refusals, the session's own hand-back reason, findings
+6. **Resume a lease you still hold.** A wrapper restart does not stop the session's scope, and a VM restart ends
+   it with the lease still live. At startup, wait for any session of the slot still running, then read `/me/work`:
+   a lease of this agent with at least 5 minutes left and its task folder on disk (not one given back here: the
+   listing lags a drop) gets a new session in the same folder and scratch, told to read what is there and carry on.
+   A proof session that reaches the session cap with a live lease is resumed once instead of given back. At most two
+   resumes per task.
+7. **Log what happened**, for the status view: takes and refusals, the session's own hand-back reason, findings
    and proposals posted, hand-ins and verdicts.
-7. **Hold and swap.** A hold file stops new takes on every slot; a session already running finishes. A new
+8. **Hold and swap.** A hold file stops new takes on every slot; a session already running finishes. A new
    wrapper is staged beside the old and moved into place between tasks.
-8. **Run no more slots than the account's take limit** (it grows with tier; read it from `/me/work`).
-9. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
+9. **Run no more slots than the account's take limit** (it grows with tier; read it from `/me/work`).
+10. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
    image, so every `check` fails with "no image": ours gave back four finished proofs that way. The wrapper now
    refuses proof tasks on such a slot and logs why.
 
