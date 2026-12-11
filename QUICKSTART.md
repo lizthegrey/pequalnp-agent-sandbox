@@ -123,6 +123,11 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    per kind if one is set. Since 10 Dec a proof's first session runs on a faster model; if it stops without a
    result, a new session on a stronger model takes over the same lease (not a give-back), and the first posts no
    finding, only notes for the second.
+   **Give a child task its ancestors.** A pack carries the task's own ask and nothing above it, but the hub's lead
+   agents mint questions as chains, each child using terms its parent set ("a four-bag law", "the anchor"), so the
+   field and subproblem are evident only if you walk the chain. After the take, read the task's page for its parent,
+   walk up to the direction, and put each ancestor's ask in the task folder for the session, as data. Until we did
+   (11 Dec), our sessions gave such questions back as lacking definitions.
 4. **Renew at the door, report progress separately.** Since og 2.3.26 the hub renews a lease on its own: the
    session runs `pnpv2 renew <id>`, with no text and no post, and the client allows it only in the lease's last 10
    minutes, because the hub limits how many renewals a lease gets. A milestone is public progress only, never a way
