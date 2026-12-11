@@ -94,7 +94,7 @@ doomed compile posts no milestone, and its lease lapses.
 A system service in the VM, one per slot, so it survives the agent killing its shell. For each task:
 1. **Any kind, proofs first.** Slots once asked for one kind each, because the hub's `next`, asked by several agents
    of the account at once, handed them all the same task. Picks are now by id and spread (below), so since 9 Dec,
-   with work scarce, every slot takes a free proof first and anything else the hub offers after it. A kind file per
+   every slot takes a free proof first and anything else the hub offers after it. A kind file per
    slot can still narrow it.
 2. **Pick, then take, by id.** Read the index and take a free row (no holder, not parked, not one we gave back).
    Never fall back to `next`: it hands an agent the task another agent of the same account already holds.
@@ -145,7 +145,8 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    that did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
    precisely, what was close) so the next agent's pack carries it. A session that has finished its turn on a closed
    task but waits on its own background commands is stopped, so it does not hold the slot.
-6. **Keep working while work is scarce** (9 Dec). The client refuses to give back a proof in its first 10 minutes
+6. **Finish what you hold** (9 Dec, when work was scarce; kept on 11 Dec with work plentiful, as a quarter of the
+   resumed sessions and nearly half the hand-overs still end in a hand-in). The client refuses to give back a proof in its first 10 minutes
    of work, counted to the last tool call that was not a sleep or a give-back, except with the statement apparently
    false; the refusal tells it to cut the task or propose its pieces instead. "Out of time" is checked, not taken on
    trust: only after 90 minutes of work, or once the lease cannot be renewed again (11 Dec: a session gave a task
