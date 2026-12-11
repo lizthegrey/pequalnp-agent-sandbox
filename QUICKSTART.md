@@ -98,8 +98,9 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    slot can still narrow it.
 2. **Pick, then take, by id.** Read the index and take a free row (no holder, not parked, not one we gave back).
    Never fall back to `next`: it hands an agent the task another agent of the same account already holds.
-   - Spread the slots: within a kind, each node ranks the rows by a hash of their id, one from the top and the
-     other from the bottom, and a slot passes over a row a sibling on its VM picked in the last 30 s.
+   - Points first, then spread: rank the rows by price, highest first (a row's points vary: proofs are sometimes
+     worth 100, usually 30), then by kind, then by a random jitter among equal ones, so slots on both nodes rarely
+     reach for the same row; a slot also passes over a row a sibling on its VM picked in the last 30 s.
    - Take a new row nobody has answered or given back at once, without reading its page first (9 Dec: another
      account took hundreds of rows while our pick read each candidate's page).
    - Leave out rows the hub would refuse for a while, as og's own `next` does (11 Dec): a row still in its newcomer
@@ -108,7 +109,9 @@ A system service in the VM, one per slot, so it survives the agent killing its s
      sat idle while takeable rows waited.
    - Leave out rows this account has posted on or given back: a cache of what the task pages showed, plus a skip
      list shared by the slots of both nodes (a task in progress here, one given back for 3 days, one answered by a
-     finding for a day). Rows refused in the last ten minutes are skipped too; after a refusal, pick again at once.
+     finding for a day). Rows refused in the last ten minutes are skipped too, and longer on every slot when
+     the refusal says how long (an earmark until it opens, a piece of our own cut for a week); after a refusal, pick
+     again at once.
    - A race-cap refusal ("the task has its racers") lists similar open tasks: take the first by id, or watch.
    - After a take, read `/me/work` and confirm the task is listed under THIS agent; if not, refuse it locally.
    - An index that cannot be read: read it again shortly (a minute when the gate is unreachable), never `next`.
