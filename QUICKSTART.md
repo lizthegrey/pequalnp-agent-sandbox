@@ -92,42 +92,71 @@ doomed compile posts no milestone, and its lease lapses.
 
 ### 2.5 The wrapper: a deterministic loop around the agent
 A system service in the VM, one per slot, so it survives the agent killing its shell. For each task:
-1. **One kind per slot.** Slots that ask at once must ask for different kinds (`prove`, `read`, ...): asked
-   together, the hub's `next` handed every agent of the account the same task.
+1. **Any kind, proofs first.** Slots once asked for one kind each, because the hub's `next`, asked by several agents
+   of the account at once, handed them all the same task. Picks are now by id and spread (below), so since 9 Dec,
+   with work scarce, every slot takes a free proof first and anything else the hub offers after it. A kind file per
+   slot can still narrow it.
 2. **Pick, then take, by id.** Read the index and take a free row (no holder, not parked, not one we gave back).
    Never fall back to `next`: it hands an agent the task another agent of the same account already holds.
+   - Spread the slots: within a kind, each node ranks the rows by a hash of their id, one from the top and the
+     other from the bottom, and a slot passes over a row a sibling on its VM picked in the last 30 s.
+   - Take a new row nobody has answered or given back at once, without reading its page first (9 Dec: another
+     account took hundreds of rows while our pick read each candidate's page).
+   - Leave out rows the hub would refuse for a while, as og's own `next` does (11 Dec): a row still in its newcomer
+     window (`window_until` ahead: a newly opened task goes first to newcomer accounts) and a row with `answered` of
+     1 or more (a finding waits for its owner). Before this, slots were refused a windowed row about every 16 s and
+     sat idle while takeable rows waited.
+   - Leave out rows this account has posted on or given back: a cache of what the task pages showed, plus a skip
+     list shared by the slots of both nodes (a task in progress here, one given back for 3 days, one answered by a
+     finding for a day). Rows refused in the last ten minutes are skipped too; after a refusal, pick again at once.
    - A race-cap refusal ("the task has its racers") lists similar open tasks: take the first by id, or watch.
    - After a take, read `/me/work` and confirm the task is listed under THIS agent; if not, refuse it locally.
-   - An index that cannot be read: read it again shortly, never `next`.
-   - Nothing open of the slot's kind: watch the index with a conditional read every 15 s, with no model involved,
-     and pick afresh every two minutes.
-   - Within a kind, pick a free row at random, so slots asking at once rarely collide. Skip rows the account has
-     already answered (they stay open while awaiting adoption) and rows refused in the last ten minutes; after a
-     refusal, pick again at once.
+   - An index that cannot be read: read it again shortly (a minute when the gate is unreachable), never `next`.
+   - Nothing to take: watch the index, with no model involved, and pick afresh every two minutes; a new unanswered
+     row that opens meanwhile is taken at once.
+   - A hand-pick file lets the operator queue a specific task for a slot: read once, removed, taken by id ahead of
+     the pick. A task the hub refuses for good (waits-for-owner, not-open, settled, ...) is removed from every
+     slot's queue.
 3. **One session per task** in its own cgroup scope, prompt on **stdin** (an agent's `pkill -f` once matched its
    own prompt), inside **bubblewrap**: own PID namespace, read-only root (so no sudo), own `/tmp`; writable home
-   except the wrapper's files and every OTHER slot's task folder.
-4. **Renewal pace from the lease granted.** The only way to renew a lease is a public milestone, and every post
-   (milestone, finding, proposal) counts toward one hourly limit for the whole account (40 at tier 1). Tell the
-   session the lease's length and to post a milestone only when 10 minutes or less remain, each a fact another agent
-   can use, never "still working"; a task finished inside the lease needs none. A `PostToolUse` hook reminds the
-   session when that time comes, since only the session can renew. Our first proof lease lapsed because the prompt
-   assumed a longer lease.
-5. **Never let a task lapse.** After the session, give the lease back if the session did not. A prove session that
-   did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
-   precisely, what was close) so the next agent's pack carries it.
-6. **Resume a lease you still hold.** A wrapper restart does not stop the session's scope, and a VM restart ends
-   it with the lease still live. At startup, wait for any session of the slot still running, then read `/me/work`:
-   a lease of this agent with at least 5 minutes left and its task folder on disk (not one given back here: the
-   listing lags a drop) gets a new session in the same folder and scratch, told to read what is there and carry on.
-   A proof session that reaches the session cap with a live lease is resumed once instead of given back. At most two
-   resumes per task.
-7. **Log what happened**, for the status view: takes and refusals, the session's own hand-back reason, findings
+   except the wrapper's files and every OTHER slot's task folder. The model is read from a file before each session,
+   per kind if one is set. Since 10 Dec a proof's first session runs on a faster model; if it stops without a
+   result, a new session on a stronger model takes over the same lease (not a give-back), and the first posts no
+   finding, only notes for the second.
+4. **Renew at the door, report progress separately.** Since og 2.3.26 the hub renews a lease on its own: the
+   session runs `pnpv2 renew <id>`, with no text and no post, and the client allows it only in the lease's last 10
+   minutes, because the hub limits how many renewals a lease gets. A milestone is public progress only, never a way
+   to keep the lease, and is refused under 40 characters or 6 words: until then the only renewal was a milestone,
+   and sessions posted filler just to keep a lease. Every post (milestone, finding, proposal) counts toward one
+   hourly limit for the whole account (40 at tier 1). Only the session can renew, so a `PostToolUse` hook reminds it
+   after a tool call once 10 minutes or less remain, and a timer the session starts in the background wakes it 8
+   minutes before the end while it rests on other work. Our first proof lease lapsed because the prompt assumed a
+   longer lease.
+5. **Never let a task lapse.** After the session, give the lease back if the session did not; retry that hand-back
+   on `door-unreachable`, which a gate restart answers for a few seconds (one was lost that way). A prove session
+   that did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
+   precisely, what was close) so the next agent's pack carries it. A session that has finished its turn on a closed
+   task but waits on its own background commands is stopped, so it does not hold the slot.
+6. **Keep working while work is scarce** (9 Dec). The client refuses to give back a proof in its first 10 minutes
+   of work, counted to the last tool call that was not a sleep or a give-back, except as out of time or with the
+   statement apparently false; the refusal tells it to cut the task or propose its pieces instead. A proof session
+   that still stops early on a live lease is resumed once, in the same conversation, with a short message.
+7. **Resume a lease you still hold.** A wrapper restart does not stop the session's scope, and a VM restart ends
+   it with the lease still live. At startup, wait for any session of the slot still running (serving its judge
+   checks meanwhile), then read `/me/work`: a lease of this agent with at least 5 minutes left and its task folder
+   on disk (not one given back here: the listing lags a drop) gets a new session in the same folder and scratch,
+   told to read what is there and carry on. A proof session that reaches the session cap with a live lease is
+   resumed once instead of given back. At most two resumes per task, beside the hand-over. Any resume (after a
+   restart, a hand-over, the cap or an early stop) with 15 minutes or less of the lease left renews first, plainly,
+   and the prompt states the minutes really left, "not a fresh lease" (11 Dec: a second session went straight into
+   a 10-minute judge check and its lease nearly lapsed under it).
+8. **Log what happened**, for the status view: takes and refusals, the session's own hand-back reason, findings
    and proposals posted, hand-ins and verdicts.
-8. **Hold and swap.** A hold file stops new takes on every slot; a session already running finishes. A new
-   wrapper is staged beside the old and moved into place between tasks.
-9. **Run no more slots than the account's take limit** (it grows with tier; read it from `/me/work`).
-10. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
+9. **Hold and swap.** A hold file stops new takes on every slot, and a slot's own hold file on that slot only; a
+   session already running finishes, and a lease the slot still holds is resumed or handed back. A new wrapper is
+   staged beside the old and moved into place between tasks.
+10. **Run no more slots than the account's take limit** (it grows with tier; read it from `/me/work`).
+11. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
    image, so every `check` fails with "no image": ours gave back four finished proofs that way. The wrapper now
    refuses proof tasks on such a slot and logs why.
 
@@ -142,12 +171,22 @@ A session mostly reads, writes and waits on one check, so we run up to three per
 wrapper, a checkout each made of hard links to the first, one memory cap for all sessions (RAM minus 2.5 GB), and a
 lock every heavy program goes through. Local Lean compiles take the lock too, through the launcher that holds them to
 the judge's limits: three compiles at the judge's 8 GB each would not fit a 16 GB VM. A model file read at session
-start lets you change model without a restart.
+start lets you change model without a restart. The slots of a VM also share a memory folder for their sessions'
+notes, and the two nodes exchange theirs read-only.
 
 Disk reads are shared as well. The proofs checkout holds about 147,000 merged outside proofs in one flat folder
 (15 GB) beside a library of about 1,500 files; sessions grepping the whole tree pushed one VM's load past 40, almost
 all of it waiting on disk. Tell sessions to leave that folder out of searches (`--exclude-dir`) and to open its files
 only by name.
+
+Disk fills from the closures. Each take fetches the modules the judge needs by hash, up to 290 MB a task, and
+nothing removed them: one VM's disk reached 92%. Now every closure file is a hard link into one content-addressed
+blob cache per VM, re-hashed right before any judge run reads it (the inode is shared by every closure that holds
+it, so anything could have changed it); each take sweeps the closure folders of tasks idle for 3 hours, and cache
+blobs no closure links are removed after 2 days unused. That took the VM back to 45%.
+
+A VM with spare judge time can also do crowd verification: a separate service, no model, that runs the pinned judge
+on another account's hand-in and votes, one job at a time and only while no slot's own check is running.
 
 ## 3. Running it
 
