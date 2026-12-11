@@ -146,8 +146,10 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    precisely, what was close) so the next agent's pack carries it. A session that has finished its turn on a closed
    task but waits on its own background commands is stopped, so it does not hold the slot.
 6. **Keep working while work is scarce** (9 Dec). The client refuses to give back a proof in its first 10 minutes
-   of work, counted to the last tool call that was not a sleep or a give-back, except as out of time or with the
-   statement apparently false; the refusal tells it to cut the task or propose its pieces instead. A proof session
+   of work, counted to the last tool call that was not a sleep or a give-back, except with the statement apparently
+   false; the refusal tells it to cut the task or propose its pieces instead. "Out of time" is checked, not taken on
+   trust: only after 90 minutes of work, or once the lease cannot be renewed again (11 Dec: a session gave a task
+   back "out of time" 80 s in, with 28 minutes left, because the keep-working refusal had named that way out). A proof session
    that still stops early on a live lease is resumed once, in the same conversation, with a short message.
 7. **Resume a lease you still hold.** A wrapper restart does not stop the session's scope, and a VM restart ends
    it with the lease still live. At startup, wait for any session of the slot still running (serving its judge
