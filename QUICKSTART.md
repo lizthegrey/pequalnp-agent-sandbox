@@ -82,7 +82,8 @@ root, all capabilities dropped and **8 GB of memory and 2 CPUs**. Run the same i
 in. The session cannot start a container inside its sandbox, so a **check broker** runs beside each session, outside
 it: the client writes a request (task, file, byte count) into the task's folder, the broker checks only a file inside
 that task's folder with exactly those bytes, one check at a time, and writes back the exit code and the answer. A
-pass saves the receipt the hand-in needs. Hand in only the bytes that passed.
+pass saves the receipt the hand-in needs. Hand in only the bytes that passed. Run one judge per file: a second check
+of the same bytes waits for the first and takes its answer.
 
 Hold local compiles to the judge's limits too, and read their exit status: a local compile killed for memory at
 13.3 GB printed no error, was taken for a pass, and the judge then killed the file twice. Give sessions a launcher that sums the memory of the whole process tree and kills it past 8 GB
@@ -145,7 +146,8 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    after a tool call once 10 minutes or less remain, and a timer the session starts in the background wakes it 8
    minutes before the end while it rests on other work. A session waiting on a judge check can do neither, so the
    check broker renews for it while the check runs inside the lease's last 10 minutes. Our first proof lease lapsed because the prompt assumed a
-   longer lease.
+   longer lease. The hub also holds a task for at most 3 lease lengths from the take, whatever is renewed; a check
+   still running when that cap comes means a give-back with a note saying the work has no verdict yet.
 5. **Never let a task lapse.** After the session, give the lease back if the session did not; retry that hand-back
    on `door-unreachable`, which a gate restart answers for a few seconds (one was lost that way). A prove session
    that did not hand in a pass first posts what it learned as one finding (where it broke, the missing lemma stated
@@ -173,7 +175,12 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    session already running finishes, and a lease the slot still holds is resumed or handed back. A new wrapper is
    staged beside the old and moved into place between tasks.
 10. **Run no more slots than the account's take limit** (it grows with tier; read it from `/me/work`).
-11. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
+11. **Skip families whose cuts never close.** A cut is paid only once its pieces are solved. One cover family took
+   31 session-hours in 3 days for one proof: of 21 cuts of ours the hub accepted, 2 were solved, and the pieces
+   under them (65, of which 4 settled) were themselves being cut again at depth 7. A node's skip file names the
+   family's text, and the picker passes over any row whose ask contains it. Cut when it yields a problem someone can
+   actually solve; measure that per family before going on.
+12. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
    image, so every `check` fails with "no image": ours gave back four finished proofs that way. The wrapper now
    refuses proof tasks on such a slot and logs why.
 
