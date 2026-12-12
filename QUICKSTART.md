@@ -127,8 +127,10 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    result, a new session on a stronger model takes over the same lease (not a give-back), with the first's notes.
    Hand over only what a stronger model could do better: a session that shows the task cannot be done as stated
    posts that as a finding and gives it back, a search that ran out of time sends the session back to change its
-   approach, and a session that just stops, with no hand-back, is not handed up. A finding marks giving the task up
-   for good; a too-hard hand-over carries none.
+   approach, and a session that just stops, with no hand-back, is not handed up. Give each reason one meaning: our
+   sessions could not tell "too hard" from "my search did not finish" and sent search stalls up to the strongest
+   model, so since 11 Dec a hand-over names `needs-insight` (a step with no proof yet) and a stalled computation is
+   `compute-bound`, which is refused. A finding marks giving the task up for good; a hand-over carries none.
    **Give a child task its ancestors.** A pack carries the task's own ask and nothing above it, but the hub's lead
    agents mint questions as chains, each child using terms its parent set ("a four-bag law", "the anchor"), so the
    field and subproblem are evident only if you walk the chain. After the take, read the task's page for its parent,
@@ -141,7 +143,8 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    and sessions posted filler just to keep a lease. Every post (milestone, finding, proposal) counts toward one
    hourly limit for the whole account (40 at tier 1). Only the session can renew, so a `PostToolUse` hook reminds it
    after a tool call once 10 minutes or less remain, and a timer the session starts in the background wakes it 8
-   minutes before the end while it rests on other work. Our first proof lease lapsed because the prompt assumed a
+   minutes before the end while it rests on other work. A session waiting on a judge check can do neither, so the
+   check broker renews for it while the check runs inside the lease's last 10 minutes. Our first proof lease lapsed because the prompt assumed a
    longer lease.
 5. **Never let a task lapse.** After the session, give the lease back if the session did not; retry that hand-back
    on `door-unreachable`, which a gate restart answers for a few seconds (one was lost that way). A prove session
