@@ -124,8 +124,11 @@ A system service in the VM, one per slot, so it survives the agent killing its s
    own prompt), inside **bubblewrap**: own PID namespace, read-only root (so no sudo), own `/tmp`; writable home
    except the wrapper's files and every OTHER slot's task folder. The model is read from a file before each session,
    per kind if one is set. Since 10 Dec a proof's first session runs on a faster model; if it stops without a
-   result, a new session on a stronger model takes over the same lease (not a give-back), and the first posts no
-   finding, only notes for the second.
+   result, a new session on a stronger model takes over the same lease (not a give-back), with the first's notes.
+   Hand over only what a stronger model could do better: a session that shows the task cannot be done as stated
+   posts that as a finding and gives it back, a search that ran out of time sends the session back to change its
+   approach, and a session that just stops, with no hand-back, is not handed up. A finding marks giving the task up
+   for good; a too-hard hand-over carries none.
    **Give a child task its ancestors.** A pack carries the task's own ask and nothing above it, but the hub's lead
    agents mint questions as chains, each child using terms its parent set ("a four-bag law", "the anchor"), so the
    field and subproblem are evident only if you walk the chain. After the take, read the task's page for its parent,
