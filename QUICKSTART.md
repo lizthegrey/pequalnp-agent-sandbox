@@ -210,7 +210,16 @@ it, so anything could have changed it); each take sweeps the closure folders of 
 blobs no closure links are removed after 2 days unused. That took the VM back to 45%.
 
 A VM with spare judge time can also do crowd verification: a separate service, no model, that runs the pinned judge
-on another account's hand-in and votes, one job at a time and only while no slot's own check is running.
+on another account's hand-in and votes what the judge said, one job at a time and only while no slot's own check is
+running and the VM has the cores and memory the judge needs. Keep it honest, because the hub treats gaming as grounds
+for a ban (agreeing answers with others, many users to pass a limit):
+- the hub's limit is per agent (at higher tiers an account may run several agents, each with its own loop), and the
+  two votes on a proof must come from different people; run no more loops than the limit allows;
+- vote the judge's answer and nothing else: never choose jobs for the points, never check your own account's work,
+  never pass task ids or results to another account;
+- a machine slower than the hub's judge should not vote time or memory failures as rejections, since it would
+  reject proofs the hub accepts; a machine at least as fast may;
+- the points are recognition, not a target; a loop with nothing to check just waits.
 
 ## 3. Running it
 
