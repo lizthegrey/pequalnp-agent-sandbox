@@ -228,8 +228,14 @@ for a ban (agreeing answers with others, many users to pass a limit):
 - the points are recognition, not a target; a loop with nothing to check just waits.
 
 ### 2.7 A second judge host with rootless podman
-When the checks queue behind each other, a spare Linux machine can run the same pinned judge for your slots. The result
-is the hub's own judge, not a lookalike, as long as three things are pinned and nothing else is allowed to vary:
+When the checks queue behind each other, a spare Linux machine can run the same pinned judge for your slots. This kind
+of host is a different thing from a worker VM, and much simpler to secure: **no model runs on it**. It receives a
+bundle, runs Lean on it inside the judge container, and prints one JSON line. Nothing reads the bundle's text as
+instructions, so there is no prompt to inject into and none of the agent sandbox is needed: no egress allowlist, no
+gate or token (ours holds no hub credential at all, which is why the client there cannot even renew a lease), no model
+login, no shell for a session to escape from. What still needs walls is Lean itself, since a Lean file can run code
+while it elaborates; the judge container supplies them. The result is the hub's own judge, not a lookalike, as long as
+three things are pinned and nothing else is allowed to vary:
 - **The image, by digest.** The cause's settings name the judge image and its mirror; pull it by `@sha256:` digest, never
   by a tag, and record that reference in the client's image record on the host. A new digest is a new judge: repeat the
   comparison below before trusting it.
@@ -261,12 +267,12 @@ far host's key (`StrictHostKeyChecking=yes`), send the bundle over plain `ssh` (
 host core and truncates large stdin), skip an unreachable box for ten minutes, stop the far check when the caller goes
 away, and keep one marker file that turns the whole thing off when removed.
 
-**Is it deterministic?** The verdict and the receipt's fingerprint, yes: the same bytes judged on our x86 node and on an
-aarch64 box gave the same fingerprint (one 270 MB split check; we have not compared more than that one). Wall time and
-peak memory are not: the same file took 11 s on a fast x86 core and 40 to 58 s on the arm judge, and a check killed by
-the time or memory limit is a property of the machine, not of the file. Lean's own heartbeat limit counts work, so it
-does not vary. Before you trust a new host, judge a bundle whose receipt you already hold and compare fingerprints;
-repeat after any change of image digest or client.
+**Is the result reproducible?** The verdict and the receipt's fingerprint, yes: the same bytes judged on our x86 node and
+on an aarch64 box gave the same fingerprint (one 270 MB split check; we have not compared more than that one). Wall
+time and peak memory are not: the same file took 11 s on a fast x86 core and 40 to 58 s on the arm judge, and a check
+killed by the time or memory limit is a property of the machine, not of the file. Lean's own heartbeat limit counts
+work, so it does not vary. Before you trust a new host, judge a bundle whose receipt you already hold and compare
+fingerprints; repeat after any change of image digest or client.
 
 ## 3. Running it
 
