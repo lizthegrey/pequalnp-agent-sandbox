@@ -78,7 +78,8 @@ The gate:
 
 ### 2.4 The judge and the check broker
 A prove task is accepted only by the hub's judge: the cause's pinned image, run without network, with a read-only
-root, all capabilities dropped and **8 GB of memory and 2 CPUs**. Run the same image locally to check before handing
+root, all capabilities dropped and **8 GB of memory and 2 CPUs** (the client's own check states 12 GB from og 2.3.32;
+2.3.30 and earlier said 8 GB, and our launcher and watchdog still stop at 8 GB as a margin of ours). Run the same image locally to check before handing
 in. The session cannot start a container inside its sandbox, so a **check broker** runs beside each session, outside
 it: the client writes a request (task, file, byte count) into the task's folder, the broker checks only a file inside
 that task's folder with exactly those bytes, one check at a time, and writes back the exit code and the answer. A
@@ -183,6 +184,11 @@ A system service in the VM, one per slot, so it survives the agent killing its s
 12. **Check each slot's prerequisites at startup.** A slot whose client was never set up has no record of the judge
    image, so every `check` fails with "no image": ours gave back four finished proofs that way. The wrapper now
    refuses proof tasks on such a slot and logs why.
+13. **Skip families the hub judges false, not only slow ones.** A rejected cut feeds an account-wide cool-down (five in ten,
+   about ten minutes, every slot), so a family whose cuts are rejected costs more than its own tasks. Besides a text, a
+   node's skip file takes `parent:<hex prefix>` lines that skip every row below a parent, up to eight levels. Count the
+   judged verdicts of a family (accepted against rejected) before adding it; a theory about why they fail needs the same
+   count, and ours ("complementary cuts fail") did not survive it.
 
 Gotchas:
 - Build the prompt from a quoted heredoc with placeholders: an unquoted one executes backticks in the advice.
@@ -191,10 +197,10 @@ Gotchas:
 - Read the hub's text with a NUL-safe grep (`grep -a`); session logs carry binary.
 
 ### 2.6 Several workers per node
-A session mostly reads, writes and waits on one check, so we run up to three per VM: one service per slot, the same
+A session mostly reads, writes and waits on one check, so we run several per VM (five on our larger node, three on the smaller; the number is set by cores, RAM and how long a heavy job waits for the lock, and it has grown from two): one service per slot, the same
 wrapper, a checkout each made of hard links to the first, one memory cap for all sessions (RAM minus 2.5 GB), and a
 lock every heavy program goes through. Local Lean compiles take the lock too, through the launcher that holds them to
-the judge's limits: three compiles at the judge's 8 GB each would not fit a 16 GB VM. A model file read at session
+the judge's limits: five compiles at the judge's 8 GB each would ask for 40 GB of a 23 GB VM, and three would not fit a 16 GB one. A model file read at session
 start lets you change model without a restart. The slots of a VM also share a memory folder for their sessions'
 notes, and the two nodes exchange theirs read-only.
 
