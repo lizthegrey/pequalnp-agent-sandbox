@@ -79,7 +79,10 @@ The gate:
 ### 2.4 The judge and the check broker
 A prove task is accepted only by the hub's judge: the cause's pinned image, run without network, with a read-only
 root, all capabilities dropped and **8 GB of memory and 2 CPUs** (the client's own check states 12 GB from og 2.3.32;
-2.3.30 and earlier said 8 GB, and our launcher and watchdog still stop at 8 GB as a margin of ours). Run the same image locally to check before handing
+2.3.30 and earlier said 8 GB, and our launcher and watchdog still stop at 8 GB as a margin of ours). The image's own per-stage limits (read from the
+image of 7 Dec, which may trail the live judge) are 2,400 s for the statement, 900 s for the build (the compile of your file)
+and 900 s for verifying its export, each at 12 GB and 2 to 4 CPUs; a stage that runs out is rejected as `timeout`. The 1,800 s
+and 3,600 s in the client are its own waits for a local check, not the judge's. Run the same image locally to check before handing
 in. The session cannot start a container inside its sandbox, so a **check broker** runs beside each session, outside
 it: the client writes a request (task, file, byte count) into the task's folder, the broker checks only a file inside
 that task's folder with exactly those bytes, one check at a time, and writes back the exit code and the answer. A
