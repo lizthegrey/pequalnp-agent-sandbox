@@ -227,6 +227,47 @@ for a ban (agreeing answers with others, many users to pass a limit):
   reject proofs the hub accepts; a machine at least as fast may;
 - the points are recognition, not a target; a loop with nothing to check just waits.
 
+### 2.7 A second judge host with rootless podman
+When the checks queue behind each other, a spare Linux machine can run the same pinned judge for your slots. The result
+is the hub's own judge, not a lookalike, as long as three things are pinned and nothing else is allowed to vary:
+- **The image, by digest.** The cause's settings name the judge image and its mirror; pull it by `@sha256:` digest, never
+  by a tag, and record that reference in the client's image record on the host. A new digest is a new judge: repeat the
+  comparison below before trusting it.
+- **The inputs, by hash.** A check bundle is the task's pack, the task file, the challenge export, the closure (every
+  module fetched by hash) and the one submission file. Nothing outside those names is read.
+- **The walls.** The judge container has no network, a read-only root, all capabilities dropped, an unprivileged uid,
+  and the client's memory, CPU, process and temporary-space limits. Pin the container to chosen cores with `taskset`
+  on its launcher (the container inherits the affinity; confirm inside it), so benchmarking on the other cores is
+  unaffected.
+
+Set it up once, as a dedicated unprivileged user (sudo is needed only for the setup):
+1. Install podman and enable lingering for that user (`loginctl enable-linger`), so rootless containers survive logout.
+   Budget about 11 GB of disk for the image, plus scratch for the bundles.
+2. Give the user the same client and the check runner you use at home. The runner unpacks a bundle into a fresh scratch
+   home, runs the client's own `check` there exactly as a local check would, prints one JSON line, and removes the
+   scratch home. It accepts only the expected names, regular files only (no links), a size cap (1 GiB), and unpacks
+   with Python's `tarfile` data filter; the bundle is untrusted. It also drops the bundle's lease time, so the client
+   never tries to renew a lease with the hub from there.
+3. Add the caller's public key to that user's `authorized_keys` with `restrict,command="<launcher>"`, limited to the
+   calling host. The launcher reads `SSH_ORIGINAL_COMMAND`, accepts only `<task: 64 hex> <file: a plain name>
+   <wait: whole seconds, at most 1800> <name>`, takes the bundle on stdin, and answers one JSON line whatever happens.
+   Give it a `stop <name>` form too: sshd does not signal a command without a terminal when its client goes away, so
+   without it a check whose caller gave up keeps a container running.
+4. Cap concurrency to what the box can judge at once (one judge on a four-core machine) and answer `busy` at once
+   otherwise, so the caller judges at home instead of queueing.
+
+On the calling side, the host's remote-judge script takes the extra slot only when its own slots are all held. Pin the
+far host's key (`StrictHostKeyChecking=yes`), send the bundle over plain `ssh` (a streaming `multipass exec` costs a
+host core and truncates large stdin), skip an unreachable box for ten minutes, stop the far check when the caller goes
+away, and keep one marker file that turns the whole thing off when removed.
+
+**Is it deterministic?** The verdict and the receipt's fingerprint, yes: the same bytes judged on our x86 node and on an
+aarch64 box gave the same fingerprint (one 270 MB split check; we have not compared more than that one). Wall time and
+peak memory are not: the same file took 11 s on a fast x86 core and 40 to 58 s on the arm judge, and a check killed by
+the time or memory limit is a property of the machine, not of the file. Lean's own heartbeat limit counts work, so it
+does not vary. Before you trust a new host, judge a bundle whose receipt you already hold and compare fingerprints;
+repeat after any change of image digest or client.
+
 ## 3. Running it
 
 - **Supervise.** The biggest gains came from reading logs across tasks, turning repeated mistakes into rules, then
